@@ -1,7 +1,8 @@
 /* sound.c — engine, tyres and effects on the SIDs
  *
- * The same notes go to the left and the right SID ($D400 and $D460: SIDs 1
- * and 4; the music has SIDs 2 and 3).
+ * The same notes go to SIDs 1 and 4 ($D400 and $D460; the music has SIDs
+ * 2 and 3). (The core puts $D400 / $D420 on the right, $D440 / $D460 on
+ * the left: an effects SID and a music SID on each side.)
  * Voice 1 is the engine: a pulse wave whose pitch follows the rpm, a
  * little wider under load, with a slow wobble. Voice 2 is noise: tyres
  * skidding, the gravel off the road, crashes. Voice 3 beeps (countdown).
@@ -32,7 +33,9 @@ void sound_on(void) {
     sid(0x15, 0x00);
     sid(0x16, 0x30);          /* filter: low pass on the noise, softer */
     sid(0x17, 0x02);
-    sid(0x18, 0x1F);          /* low pass, full volume */
+    sid(0x18, 0x1A);          /* low pass, volume 10 (the music: 12, game.c) -
+                               * headroom: the core adds a side's two SIDs
+                               * with saturation; at 15 both, the peaks clip */
 }
 
 void sound_off(void) {

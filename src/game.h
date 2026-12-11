@@ -80,9 +80,12 @@ extern unsigned char hud_mode;
 #define C_RIGHT 0x08
 #define C_FIRE  0x10
 
-/* the cars to win: four models in two colours (livery = model * 2 +
+/* the cars to win: six models in two colours (livery = model * 2 +
  * colour), two kinds of tyre, four wings */
-#define NMODEL 4
+/* (NMODEL: gen_config.h, gen_assets.py MODELS: GT, hatch, roadster, wedge,
+ * muscle, bumper. Liveries past the opponents' 8 are the player's alone) */
+#define M_MUSCLE 4
+#define M_BUMPER 5                   /* the bumper car: easy only, kept off the verges */
 extern const unsigned char model_top[NMODEL], model_grip[NMODEL], model_pull[NMODEL];
 extern const unsigned char tyre_grip[NTYRE];
 extern const unsigned char wing_grip[NWING], wing_drag[NWING];
@@ -132,6 +135,7 @@ void to_state(unsigned char s);
 void hud(void);
 void apply_car(void);
 void music_for_state(void);
+void sound_quiet(void);              /* silence, before the disk is used */
 void draw_player(unsigned int bw, signed int x, signed int by, unsigned char clip);
 void text_rows_off(unsigned char from, unsigned char to);
 

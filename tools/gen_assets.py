@@ -454,7 +454,8 @@ def draw_axle(w, h, view, wheel, fat):
 WING_NAMES = ["NONE", "LIP", "HIGH", "BIG"]
 AI_WING = [0, 2, 1, 2, 1, 0, 3, 3]
 WING_H = 18
-BODY_TOP = {"GT": 0.42, "HATCH": 0.46, "ROADSTER": 0.48, "WEDGE": 0.50}
+BODY_TOP = {"GT": 0.42, "HATCH": 0.46, "ROADSTER": 0.48, "WEDGE": 0.50, "MUSCLE": 0.46, "BUMPER": 0.44}
+MODELS = ["GT", "HATCH", "ROADSTER", "WEDGE", "MUSCLE", "BUMPER"]   # (game.c model_*: the same order)
 
 
 def wing_row(h, model):
@@ -498,7 +499,7 @@ def draw_wing_layer(w, h, style, view):
 
 def draw_car(w, h, model, body, view, wing=0):
     """A car's body from behind (w x h texels), without its tyres (an axle
-    sprite: draw_axle). model: GT, HATCH, ROADSTER, WEDGE; view -1 / 0 / 1:
+    sprite: draw_axle). model: one of MODELS; view -1 / 0 / 1:
     seen a little from its left / straight / its right (the cabin shifts,
     the side shows)."""
     im = canvas(w, h)
@@ -511,7 +512,8 @@ def draw_car(w, h, model, body, view, wing=0):
     sh = view * w * 0.06                        # how far the top shifts when turned
     # the car's outline per model: body width (0..1 of w), body top, roof top
     spec = {"GT": (0.96, 0.42, 0.10), "HATCH": (0.88, 0.46, 0.04),
-            "ROADSTER": (0.92, 0.48, 0.30), "WEDGE": (1.0, 0.50, 0.20)}[model]
+            "ROADSTER": (0.92, 0.48, 0.30), "WEDGE": (1.0, 0.50, 0.20),
+            "MUSCLE": (1.0, 0.46, 0.18), "BUMPER": (0.86, 0.44, 0.30)}[model]
     bw, btop, rtop = spec
     x0, x1 = w * (1 - bw) / 2 + 2, w - w * (1 - bw) / 2 - 3
     ytop, ybot = h * btop, h - 8
@@ -527,13 +529,24 @@ def draw_car(w, h, model, body, view, wing=0):
         vgrad(d, x0 + 3, ytop, x1 - 3, ybot, light, dark)
         poly(d, [(x0, ybot), (x0 + 3, ytop), (x0 + 3, ybot)], mid + (255,))
         poly(d, [(x1, ybot), (x1 - 3, ytop), (x1 - 3, ybot)], dark + (255,))
+    elif model == "BUMPER":
+        d.rounded_rectangle(S(x0, ytop, x1, ybot), radius=8 * SS, fill=mid + (255,))
+        vgrad(d, x0 + 4, ytop + 1, x1 - 4, ybot - 2, light, dark)
     else:
         d.rounded_rectangle(S(x0, ytop, x1, ybot), radius=3 * SS, fill=mid + (255,))
         vgrad(d, x0 + 2, ytop + 1, x1 - 2, ybot, light, dark)
     rect(d, x0 + 3, ytop + 2, x1 - 3, ytop + 2.8, tuple(clamp8(v * 1.4 + 40) for v in body) + (255,))
     # the cabin (and its glass) - or the roadster's open cockpit
     cx0, cx1 = x0 + w * 0.15 + sh, x1 - w * 0.15 + sh
-    if model == "ROADSTER":
+    if model == "BUMPER":
+        # the pole at the back (up to the ceiling of a fairground's track)
+        rect(d, w / 2 - 0.9 + sh * 0.6, 1, w / 2 + 0.9 + sh * 0.6, ytop + 1, (150, 150, 158, 255))
+        ellipse(d, w / 2 - 2.2 + sh * 0.6, 0, w / 2 + 2.2 + sh * 0.6, 3.4, (255, 230, 90, 255))
+        ellipse(d, w * 0.3 + sh, ytop - 6, w * 0.58 + sh, ytop + 2, (40, 60, 150, 255))     # the shoulders
+        ellipse(d, w * 0.36 + sh, ytop - 15, w * 0.52 + sh, ytop - 3, (250, 250, 250, 255))  # the helmet
+        rect(d, w * 0.37 + sh, ytop - 10.4, w * 0.51 + sh, ytop - 8.6, (40, 40, 50, 255))
+        rect(d, w * 0.22 + sh, ytop - 2, w * 0.78 + sh, ytop + 1.2, (30, 30, 34, 255))       # the seat's rim
+    elif model == "ROADSTER":
         for hx in (w * 0.36 + sh, w * 0.64 + sh):      # the humps behind the seats
             ellipse(d, hx - w * 0.1, ytop - 7, hx + w * 0.1, ytop + 4, mid + (255,))
         d.arc(S(w * 0.3 + sh, ytop - 13, w * 0.5 + sh, ytop + 5), 180, 360, fill=(170, 170, 176, 255), width=SS)
@@ -542,7 +555,7 @@ def draw_car(w, h, model, body, view, wing=0):
         rect(d, w * 0.25 + sh, ytop - 3.2, w * 0.75 + sh, ytop + 0.5, (30, 30, 34, 255))     # the cockpit's rim
     else:
         roof = h * rtop
-        tilt = 4 if model in ("GT", "WEDGE") else 3.5      # how much the rear glass leans
+        tilt = 6 if model == "MUSCLE" else 4 if model in ("GT", "WEDGE") else 3.5      # how much the rear glass leans
         poly(d, [(cx0 - 2, ytop + 1), (cx1 + 2, ytop + 1), (cx1 - tilt + sh * 0.4, roof),
                  (cx0 + tilt + sh * 0.4, roof)], mid + (255,))
         gx0, gx1 = cx0 + 1.5, cx1 - 1.5
@@ -571,19 +584,39 @@ def draw_car(w, h, model, body, view, wing=0):
         for lx in (x0 + 7, x0 + 15, x1 - 7, x1 - 15):
             ellipse(d, lx - 3, ly - 2, lx + 3, ly + 4, red + (255,))
             ellipse(d, lx - 1.6, ly - 0.6, lx + 1.6, ly + 2.6, red_core + (255,))
+    elif model == "MUSCLE":
+        # three square lamps a side in a black panel across the tail
+        rect(d, x0 + 3, ly - 1, x1 - 3, ly + 4, (22, 22, 24, 255))
+        for side in (-1, 1):
+            for k in range(3):
+                lx = (x0 + 6 + k * 8) if side < 0 else (x1 - 6 - k * 8)
+                rect(d, lx - 3, ly, lx + 3, ly + 3, red + (255,))
+                rect(d, lx - 1.8, ly + 0.8, lx + 1.8, ly + 2.2, red_core + (255,))
+    elif model == "BUMPER":
+        for lx in (x0 + 10, x1 - 10):
+            ellipse(d, lx - 2.6, ly - 1, lx + 2.6, ly + 4.2, red + (255,))
+            ellipse(d, lx - 1.3, ly + 0.2, lx + 1.3, ly + 2.8, red_core + (255,))
     else:                                                 # WEDGE: a V of LEDs
         for side in (-1, 1):
             xa, xb = (x0 + 4, w / 2 - 6) if side < 0 else (x1 - 4, w / 2 + 6)
             poly(d, [(xa, ly), (xb, ly + 3.5), (xb, ly + 5), (xa, ly + 1.6)], red_core + (255,))
-    # the plate, the bumper / diffuser, the exhausts
-    rect(d, w / 2 - 7, ybot - 9, w / 2 + 7, ybot - 4.5, (232, 232, 222, 255))
-    rect(d, w / 2 - 5.5, ybot - 7.6, w / 2 + 5.5, ybot - 6, (60, 60, 70, 255))
-    rect(d, x0 + 2, ybot - 3.5, x1 - 2, ybot + 0.5, (34, 34, 38, 255))
+    # the plate, the bumper / diffuser, the exhausts (the bumper car: a
+    # fat rubber ring all round, a number on its back)
+    if model == "BUMPER":
+        d.rounded_rectangle(S(x0 - 2, ybot - 6, x1 + 2, ybot + 1), radius=3 * SS, fill=(28, 28, 32, 255))
+        rect(d, x0, ybot - 5, x1, ybot - 4.2, (84, 84, 92, 255))
+        ellipse(d, w / 2 - 5, ytop + 6, w / 2 + 5, ytop + 15, (250, 250, 246, 255))
+        rect(d, w / 2 - 0.8, ytop + 8, w / 2 + 0.8, ytop + 13, (30, 30, 34, 255))
+    else:
+        rect(d, w / 2 - 7, ybot - 9, w / 2 + 7, ybot - 4.5, (232, 232, 222, 255))
+        rect(d, w / 2 - 5.5, ybot - 7.6, w / 2 + 5.5, ybot - 6, (60, 60, 70, 255))
+        rect(d, x0 + 2, ybot - 3.5, x1 - 2, ybot + 0.5, (34, 34, 38, 255))
     if model == "WEDGE":
         for k in range(7):
             fx = w * 0.3 + k * w * 0.4 / 6
             rect(d, fx - 0.5, ybot - 3.5, fx + 0.5, ybot + 1.5, (70, 70, 76, 255))
-    pipes = {"GT": (-4, 4), "HATCH": (-24,), "ROADSTER": (-26, -20, 20, 26), "WEDGE": (0,)}[model]
+    pipes = {"GT": (-4, 4), "HATCH": (-24,), "ROADSTER": (-26, -20, 20, 26), "WEDGE": (0,),
+             "MUSCLE": (-34, -28, 28, 34), "BUMPER": ()}[model]
     for px in pipes:
         ellipse(d, w / 2 + px - 2.2, ybot - 2.6, w / 2 + px + 2.2, ybot + 0.6, (150, 150, 158, 255))
         ellipse(d, w / 2 + px - 1.2, ybot - 1.8, w / 2 + px + 1.2, ybot - 0.2, (20, 20, 20, 255))
@@ -593,6 +626,9 @@ def draw_car(w, h, model, body, view, wing=0):
     # a stripe over the top
     if model in ("GT", "HATCH"):
         rect(d, w / 2 - 2.5 + sh * 0.3, ytop + 0.5, w / 2 + 2.5 + sh * 0.3, ytop + 3, (244, 244, 244, 255))
+    if model == "MUSCLE":                             # twin stripes, boot to roof
+        for sx in (-4.5, 2):
+            rect(d, w / 2 + sx + sh * 0.3, ytop + 0.5, w / 2 + sx + 2.5 + sh * 0.3, ytop + 4.5, (20, 20, 22, 255))
     return down(im, w, h)
 
 def draw_banner(w, h, text, size):
@@ -1220,8 +1256,13 @@ def draw_jumpsign(w, h):
 # with); the world width of each model
 LIVERIES = [("GT", (204, 22, 30)), ("GT", (30, 84, 214)), ("HATCH", (240, 196, 24)),
             ("HATCH", (28, 160, 76)), ("ROADSTER", (232, 232, 238)), ("ROADSTER", (244, 122, 20)),
-            ("WEDGE", (130, 50, 190)), ("WEDGE", (54, 58, 66))]
-CAR_WW = {"GT": 380, "HATCH": 340, "ROADSTER": 350, "WEDGE": 400}
+            ("WEDGE", (130, 50, 190)), ("WEDGE", (54, 58, 66)),
+            # (the player's alone: the opponents have liveries 1-7)
+            ("MUSCLE", (186, 98, 44)), ("MUSCLE", (176, 180, 190)),
+            ("BUMPER", (236, 76, 150)), ("BUMPER", (36, 186, 206))]
+NAI_LIVERY = 8            # the liveries the opponents' cars (and the mirror) have
+assert [m for m, _ in LIVERIES] == [m for m in MODELS for _ in (0, 1)]
+CAR_WW = {"GT": 380, "HATCH": 340, "ROADSTER": 350, "WEDGE": 400, "MUSCLE": 400, "BUMPER": 330}
 CAR_TW, CAR_TH = 96, 44
 TYRES = [False, True]     # tyre types: standard, fat
 
@@ -1325,7 +1366,7 @@ def sprite_defs():
                          (lambda m=model, c=col, vv=v: draw_car(CAR_TW, CAR_TH, m, c, vv))))
     # the opponents' bodies, a wing baked in (liveries 1-7: livery 0 is the
     # player's alone)
-    for li, (model, col) in enumerate(LIVERIES):
+    for li, (model, col) in enumerate(LIVERIES[:NAI_LIVERY]):
         if li == 0:
             continue
         for v, vn in ((-1, "L"), (0, "S"), (1, "R")):
@@ -1363,7 +1404,7 @@ def sprite_defs():
         ("FLAME_1", 20, 20, 0, lambda: draw_flame(20, 20, 1)),
         ("MIRROR", 104, 22, 0, lambda: draw_mirror(104, 22)),
     ]
-    for li, (model, col) in enumerate(LIVERIES):
+    for li, (model, col) in enumerate(LIVERIES[:NAI_LIVERY]):
         defs.append(("FRONT_%d" % li, 32, 16, 380, (lambda m=model, c=col: draw_front(32, 16, m, c))))
     defs.append(("RAIN", 1, 16, 0, lambda: draw_rain(1, 16)))
     # the wet road: spray behind the cars, their reflections below them
@@ -1835,7 +1876,7 @@ def make_profiles():
 # variant, scenery left, right (sprite + 1), their x / 32, road width (64 =
 # RW).
 
-TRK_ADDR = 0x8100000
+TRK_ADDR = 0x8110000      # (the Makefile's velc%.pk too)
 TRK_MAX = 4096
 START_SEG = 24
 JUMP_LEN, FORK_LEN = 64, 96
@@ -2477,6 +2518,7 @@ def main():
     # before it is unpacked); the Makefile packs them for ATTIC_BASE + k * ATTIC_SPLIT
     assert (ATTIC_PARTS - 1) * ATTIC_SPLIT < len(attic) <= ATTIC_PARTS * ATTIC_SPLIT, "attic art: %d" % len(attic)
     assert ATTIC_BASE + len(attic) <= TRK_ADDR, "attic art reaches the circuits: %d" % len(attic)
+    assert TRK_ADDR + len(CIRCUITS) * CIRC_SIZE <= MAP_ADDR, "the circuits reach the route map"
 
     # --- the circuits: each its arrays and header, at TRK_ADDR + c * CIRC_SIZE ---
     circ_info = []
@@ -2537,7 +2579,7 @@ def main():
         ("PROF_C0", int(PSPAN * 256)), ("PROF_SPAN", int(PSPAN * 256)),
         ("PANO_W", PANO_W), ("PANO_FAR_H", PANO_FAR_H), ("PANO_FAR_Y", PANO_FAR_Y),
         ("PANO_NEAR_H", PANO_NEAR_H), ("PANO_NEAR_Y", PANO_NEAR_Y),
-        ("HAZE_COL", haze_idx), ("NSPR", len(defs)), ("NLIVERY", len(LIVERIES)), ("NTYRE", len(TYRES)), ("CAR_TW", CAR_TW), ("CAR_TH", CAR_TH),
+        ("HAZE_COL", haze_idx), ("NSPR", len(defs)), ("NLIVERY", len(LIVERIES)), ("NMODEL", len(MODELS)), ("NTYRE", len(TYRES)), ("CAR_TW", CAR_TW), ("CAR_TH", CAR_TH),
         ("NWING", len(WING_NAMES)), ("WING_H", WING_H),
         ("NVAR", NVAR), ("NSCEN", [d[0] for d in defs].index("GANTRY") + 1),
         ("TRK_MAX", TRK_MAX), ("START_SEG", START_SEG), ("RAMP_X", RAMP_X),
@@ -2585,7 +2627,7 @@ def main():
             f.write(carray("unsigned char", "prof_a%d" % k, [(a >> (8 * k)) & 0xFF for a in prof_addr]))
         f.write(carray("unsigned char", "var_one", VAR_ONE))
         f.write("/* each model's body row (of CAR_TH) a wing layer's bottom sits on, + 1 */\n")
-        f.write(carray("unsigned char", "wing_row", [wing_row(CAR_TH, m) for m in ("GT", "HATCH", "ROADSTER", "WEDGE")]))
+        f.write(carray("unsigned char", "wing_row", [wing_row(CAR_TH, m) for m in MODELS]))
         f.write(carray("unsigned char", "prof_grass", prof_grass))
         f.write(carray("unsigned char", "prof_grass_r", prof_grass_r))
         f.write("/* the tunnels: per mip the ceiling's colour (lit, between the lamps), the walls'\n"

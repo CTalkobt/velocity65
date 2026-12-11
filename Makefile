@@ -32,7 +32,7 @@ DISK    := $(BUILD)/race.d81
 C_MODS  := game track video sound garage disk map vsetup racex results
 OBJS    := $(C_MODS:%=$(BUILD)/%.o45) $(BUILD)/tables.o45 $(BUILD)/render.o45 $(BUILD)/kernal.o45
 # the circuits (gen_assets.py CIRCUITS): a file each, VELC0-VELC7, for attic
-# RAM at TRK_ADDR + c * CIRC_SIZE
+# RAM at TRK_ADDR + c * CIRC_SIZE (gen_assets.py: 0x8110000, 0xA000)
 NCIRC   := 0 1 2 3 4 5 6 7
 CIRC_BIN := $(NCIRC:%=$(BUILD)/art_circ%.bin)
 CIRC_PK  := $(NCIRC:%=$(BUILD)/velc%.pk)
@@ -73,7 +73,7 @@ $(BUILD)/velattic.pk: $(BUILD)/art_attic.bin
 	@test $$(stat -c %s $@) -le 65536 || { echo "$@ is over 64 KB: it can't be loaded"; rm -f $@; exit 1; }
 
 $(BUILD)/velc%.pk: $(BUILD)/art_circ%.bin
-	$(PACK45) --best $< $@ -d $$(printf '0x%X' $$((0x8100000 + $* * 0xA000)))
+	$(PACK45) --best $< $@ -d $$(printf '0x%X' $$((0x8110000 + $* * 0xA000)))
 
 # the route map's picture (gen_assets.py MAP_ADDR)
 $(BUILD)/velmap.pk: $(BUILD)/art_map.bin

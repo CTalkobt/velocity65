@@ -32,9 +32,18 @@ static unsigned int feature_drive(unsigned char k) {
     /* a fork: the lane on the branch's side first (clear of the island's
      * nose), then the ramp's line or the bridge's */
     at_fork = 1;
-    if (here && feat_kind[here - 1] == FEAT_FORK && seg >= feat_from[here - 1] + 6)
+    if (here && feat_kind[here - 1] == FEAT_FORK && seg >= feat_from[here - 1] + 6) {
         car_tx[k] = jumper ? RAMP_X : DECK_X;
-    else if (z && feat_kind[z - 1] == FEAT_FORK)
+        /* off the ramp with the player close behind (who flies the same
+         * line, and would land on it): over to the side away from the
+         * player's line, by a car's width (CAR_HIT_X: clear of the island
+         * and the edge) */
+        if (k && jumper && seg > feat_ramp[here - 1]) {
+            signed long d = ahead(car_z[0], car_z[k]);
+            if (d > 0 && d < (signed long)(16UL * SEG << 8))
+                car_tx[k] = car_x[0] < RAMP_X ? RAMP_X + CAR_HIT_X : RAMP_X - CAR_HIT_X;
+        }
+    } else if (z && feat_kind[z - 1] == FEAT_FORK)
         car_tx[k] = jumper ? LANE : -LANE;
     else at_fork = 0;
     if (!z) z = here;
@@ -162,6 +171,16 @@ void ai_tick(unsigned char k) {
 /* the scenery, the tunnels' walls and the other cars the player runs into */
 #define TUN_X     ((signed int)((long)RW * TUN_U256 / 256))
 
+/* a car that hit another's back drops back a little - but not back over
+ * the line (it would count the lap again when it crossed it once more),
+ * nor below the start of the lap's z (wrapped round) */
+static void drop_back(unsigned char k) {
+    unsigned long z = car_z[k];
+    z = z >= 0x2000 ? z - 0x2000 : z + lap_z - 0x2000;
+    if (seg_of(z) == START_SEG - 1 && seg_of(car_z[k]) == START_SEG) return;
+    car_z[k] = z;
+}
+
 void collisions(void) {
     unsigned char k, side;
     unsigned int seg = seg_of(car_z[0]);
@@ -210,18 +229,19 @@ crash:
     for (k = 1; k < NCARS; k++) {
         signed long d = ahead(car_z[0], car_z[k]);
         signed int dx = car_x[k] - x;
+        if (car_air[0] || car_air[k]) continue;   /* (one flies over the other) */
         if (d > -(signed long)CAR_HIT_Z && d < (signed long)CAR_HIT_Z && dx > -CAR_HIT_X && dx < CAR_HIT_X) {
             if (d > 0) {
                 /* into its back */
                 if (car_v[0] > car_v[k]) {
                     car_v[0] = car_v[k] - (car_v[k] >> 3);
-                    car_z[0] -= 0x2000;
+                    drop_back(0);
                     sound_bump();
                     shake = 6;
                 }
             } else if (car_v[k] > car_v[0]) {
                 car_v[k] = car_v[0] - (car_v[0] >> 3);
-                car_z[k] -= 0x2000;
+                drop_back(k);
             }
             /* and apart: the other car moves over (its lane away from the
              * player), the player is nudged the other way */

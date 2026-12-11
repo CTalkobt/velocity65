@@ -38,7 +38,7 @@ void video_on(void) {
 
     REG(0xD020) = 0;
     REG(0xD021) = 0;
-    REG(0xD031) = REG(0xD031) & 0x7F;                 /* 40 columns */
+    REG(0xD031) = (REG(0xD031) & 0x7F) | 0x20;        /* 40 columns; VIC-III attributes (the HUD's blink) */
     REG(0xD05D) = REG(0xD05D) & 0x7F;                 /* hot registers off */
     REG(0xD054) = REG(0xD054) | 0x05;                 /* CHR16 + FCLRHI: characters > $FF are FCM */
     REG(0xD058) = SCR_CW * 2;                         /* bytes per row */

@@ -39,6 +39,9 @@
 #define BRAKE      300
 #define DRAG       40
 #define STEER      26                /* world units per frame at speed */
+#define STUCK_V    (8U << 8)          /* slower than this (~10 km/h), gas held, */
+#define STUCK_T    150               /*   for this long (3 s): stuck */
+#define ASSIST_M   200               /* the bumper car: kept this far from the road's edge */
 #define BONNET_COVERS 170             /* the bonnet hides every row from here */
 
 
@@ -82,9 +85,11 @@ unsigned char player_tyre;    /*   rewards) */
  * player's top speed (world units a frame), pull (128: the GT's) and grip
  * (128: the GT on standard tyres; the curves' pull is divided by it), and
  * off the road the top speed a little higher on fat tyres */
-const unsigned char model_top[NMODEL]  = { 232, 222, 228, 246 };
-const unsigned char model_pull[NMODEL] = { 128, 158, 144, 150 };
-const unsigned char model_grip[NMODEL] = { 128, 142, 160, 134 };
+/* (the muscle car: all pull, little grip - the straights are its; the
+ * bumper car: slow, sure, and steered off the verges for you - easy only) */
+const unsigned char model_top[NMODEL]  = { 232, 222, 228, 246, 230, 193 };
+const unsigned char model_pull[NMODEL] = { 128, 158, 144, 150, 173, 140 };
+const unsigned char model_grip[NMODEL] = { 128, 142, 160, 134, 118, 150 };
 const unsigned char tyre_grip[NTYRE]   = { 128, 154 };
 static const unsigned char tyre_off[NTYRE]    = { 0, 28 };
 /* the rear wings (the player's: a layer over the body): more grip (128 =
@@ -318,7 +323,12 @@ static void fly(unsigned char k) {
     car_vy[k] = g - car_alt[k];
     car_alt[k] = g;
     if (surface(seg, car_x[k]) == ON_WATER) splash(k);
-    else if (zone && feat_kind[zone - 1] == FEAT_FORK && seg == feat_ramp[zone - 1]) ramp(k);
+    /* (the ramp once, on reaching its segment: its edge clipped every
+     * frame there, a third of the speed each time, held a car at a crawl
+     * in front of the river) */
+    else if (zone && feat_kind[zone - 1] == FEAT_FORK && seg == feat_ramp[zone - 1]
+             && seg_of(car_z[k] >= car_v[k] ? car_z[k] - car_v[k] : car_z[k] + lap_z - car_v[k]) != seg)
+        ramp(k);
 }
 
 /* the race order: laps begun, then the distance */
@@ -346,6 +356,7 @@ static unsigned char controls(void) {
 }
 
 unsigned char skid;
+static unsigned char stuck_t;        /* frames at a crawl with the gas held */
 
 /* the gears: speeds where each ends, for the rpm and the pull */
 static const unsigned char gear_top[6] = { 0, 62, 108, 150, 192, 233 };
@@ -357,6 +368,10 @@ static unsigned char rpm_of(unsigned int v) {
     lo = gear > 1 ? gear_top[gear - 1] - 20 : 0;
     hi = gear_top[gear];
     if (vi < lo) vi = lo;
+    /* (past top gear's end - the Wedge, a slipstream, nitro - the engine
+     * stays at the top of its range: unclamped, the rpm passed 255 and
+     * wrapped round to an idle's) */
+    if (vi > hi) vi = hi;
     return (unsigned char)(60 + (unsigned int)(vi - lo) * 195U / (unsigned int)(hi - lo));
 }
 
@@ -431,6 +446,18 @@ static void player_tick(unsigned char c) {
         if (p > STEER / 2 && ((pull < 0 && (c & C_LEFT)) || (pull > 0 && (c & C_RIGHT))))
             skid = (unsigned char)(p > STEER + 8 ? 255 : (p - STEER / 2) * 10);
     }
+    /* the bumper car: kept off the verges, the islands' noses and the
+     * bridge's edges. A little ahead (further the faster), the road at
+     * either side of the car: off it on one side, the car is pushed back,
+     * as hard as the steering and the curve's pull together (all of it can
+     * be held off). Off on both (the river at a jump): nothing to do */
+    if ((player_livery >> 1) == M_BUMPER) {
+        unsigned int sa = next_seg(seg, (unsigned char)(3 + (vi >> 5)));
+        unsigned char ol = surface(sa, x - ASSIST_M) != ON_ROAD, orr = surface(sa, x + ASSIST_M) != ON_ROAD;
+        signed int push = STEER + (pull < 0 ? -pull : pull);
+        if (ol && !orr) x += push;
+        else if (orr && !ol) x -= push;
+    }
     if (x < -(RW * 3)) x = -(RW * 3);
     if (x > RW * 3) x = RW * 3;
 
@@ -463,6 +490,18 @@ static void tick(void) {
     race_tick(c);
     if (state != S_COUNT) {
         player_tick(c);
+        /* stuck: the gas held for 3 s and still at a crawl (not bogged down
+         * by a jump start, not in the air) - put back on the road a little
+         * ahead, as from the river */
+        if (state == S_RACE && (c & C_GAS) && !bog_t && !car_air[0] && car_v[0] < STUCK_V) {
+            if (++stuck_t >= STUCK_T) {
+                stuck_t = 0;
+                if (car_x[0] > LANE) car_x[0] = LANE;
+                if (car_x[0] < -LANE) car_x[0] = -LANE;
+                splash(0);
+                hud_msg(s"back on the road", 7, 100);
+            }
+        } else stuck_t = 0;
         for (k = 1; k < NCARS; k++) ai_tick(k);
         for (k = 0; k < NCARS; k++) {
             car_z[k] += car_v[k];
@@ -792,11 +831,23 @@ static const unsigned char circ_tune[NCIRC] = {
     TUNE_OVERDRIVE, TUNE_SKYLINE, TUNE_VICETOWN, TUNE_MACHINE,      /* Mega Circuit .. Pine Ridge */
     TUNE_VICETOWN, TUNE_OVERDRIVE, TUNE_MACHINE, TUNE_AUTOROUTE };  /* Sunset Coast .. Grand Tour */
 static unsigned char music_mode, music_now = 255;
+static unsigned char sid_model;      /* $D63C as the machine had it */
 
 static void music(unsigned char t) {
     if (music_mode || t == music_now) return;
     music_now = t;
     tune_play_far(MUSIC_ADDR + tune_at[t]);
+}
+
+/* silence before the disk is used: the SIDs hold their last notes while
+ * the KERNAL saves (a drone of the engine and the music's notes); the
+ * music begins again at music_for_state */
+void sound_quiet(void) {
+    sound_engine(0, 0, 0);
+    if (!music_mode) {
+        tune_stop();
+        music_now = 255;
+    }
 }
 
 void music_for_state(void) {
@@ -862,14 +913,30 @@ int main(void) {
         return 1;
     }
     load_game();
+#ifdef DRIVE_TEST
+    /* (tests: this model on easy, raced with the gas held and no steering) */
+    save.livery = DRIVE_TEST * 2;
+    save.models |= 1 << DRIVE_TEST;
+#ifdef DRIVE_LEVEL
+    save.level = DRIVE_LEVEL;
+#else
+    save.level = 0;
+#endif
+#endif
     apply_car();
     video_on();
 #ifdef CIRC
     save.circuit = CIRC;              /* (tests: the demo on this circuit) */
 #endif
     track_select(save.circuit);
+    /* all four SIDs 8580s, whatever the machine is set to (the music was
+     * voiced on the 8580; the 6581's filter is far more open): the user's
+     * setting back at the end */
+    sid_model = REG(0xD63C);
+    REG(0xD63C) = (unsigned char)((sid_model & 0xF0) | 0x0F);
     sid_init();
     tune_voices(3);                   /* SIDs 2 and 3: the game's sounds have 1 and 4 */
+    tune_volume(12);                  /* (all four SIDs' $D418: before sound_on's 1 and 4) */
     sound_on();
     input_flush();
     reset_race();
@@ -884,6 +951,24 @@ int main(void) {
         unsigned char dt, t;
         dt = timing();
         ctl = controls();
+#ifdef DRIVE_TEST
+        ctl = state == S_RACE ? C_GAS : state_t >= 60 && (state_t & 32) ? C_FIRE : 0;
+#ifdef DRIVE_X
+        /* (tests: the computer drives, but through a fork keeps to x = DRIVE_X) */
+        if (state == S_RACE) {
+            ctl = autopilot();
+            if (car_zone[0] && feat_kind[car_zone[0] - 1] == FEAT_FORK) {
+                ctl &= (unsigned char)~(C_LEFT | C_RIGHT);
+                if (car_x[0] < DRIVE_X - 30) ctl |= C_RIGHT;
+                else if (car_x[0] > DRIVE_X + 30) ctl |= C_LEFT;
+#ifdef DRIVE_SLOW
+                /* (and no faster than this, in world units a frame) */
+                ctl = (unsigned char)((ctl & ~(C_GAS | C_BRAKE)) | ((car_v[0] >> 8) < DRIVE_SLOW ? C_GAS : 0));
+#endif
+            }
+        }
+#endif
+#endif
 #ifdef GARAGE
         /* (tests: a script of presses in the garage, half a second apart:
          * the hatch bought, fat tyres bought, the high wing bought, a nitro
@@ -1019,13 +1104,16 @@ int main(void) {
             unsigned char rpm = rpm_of(car_v[0]);
             if (state == S_COUNT && (ctl & C_GAS)) rpm = 220;      /* (revving) */
             if (nitro_t && rpm < 240) rpm += 15;
-            if (paused) sound_engine(0, 0, 0);
+            /* (no engine, no tyres on the map and in the garage: the car
+             * there may still have the speed it had) */
+            if (paused || state == S_MAP || state == S_GARAGE) sound_engine(0, 0, 0);
             else sound_engine(rpm, (ctl & C_GAS) ? 255 : 60, skid);
         }
         video_flip(vsync, cockpit && bonnet_done == 3 ? BONNET_COVERS : SCR_H);
     }
     sound_off();
     tune_stop();
+    REG(0xD63C) = sid_model;
     video_off();
     kjsr(K_CHROUT, 0x93, 0, 0);       /* clear the (80-column) screen */
     rom_in();                         /* (the KERNAL's again, interrupts on) */

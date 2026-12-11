@@ -60,7 +60,9 @@ saves `VELSAVE` there.
 
 Fire (or SPACE, RETURN) on the title opens the route map; fire there
 races on the circuit chosen, and after the finish (and its results) goes
-back to the map. The HUD row shows the lap, your place (p), the lap time,
+back to the map. On the map and in the garage fire always acts (the
+joystick's button and SPACE are "up" as well, but fire comes first): to
+move up there, push the stick up. The HUD row shows the lap, your place (p), the lap time,
 the race's best lap (b), the nitro left (n: a star per charge) and the
 speed (cyan in a slipstream, red with nitro).
 
@@ -160,7 +162,11 @@ bottom line says what fire will do:
 
 Leaving keeps what is shown if all of it is owned, else the car as it
 was. Credits, what is owned and what is chosen are saved on the disk
-(`VELSAVE`) when they change.
+(`VELSAVE`) when they change: on reaching the route map after a race,
+entering the garage and leaving it. The save waits until the map or the
+showroom is on the screen; meanwhile the sounds are silenced and "saving
+score - please wait" blinks in the HUD row (the VIC-III blink attribute:
+it blinks on its own while the KERNAL has the CPU).
 
 | Car | Top speed | Pull | Grip | Price |
 |---|---|---|---|---|
@@ -168,6 +174,16 @@ was. Credits, what is owned and what is chosen are saved on the disk
 | Hatch | 287 km/h | 1.23 | 1.11 | 2500 |
 | Roadster | 294 km/h | 1.13 | 1.25 | 4500 |
 | Wedge | 318 km/h | 1.17 | 1.05 | 8000 |
+| Muscle | 297 km/h | 1.35 | 0.92 | 5500 |
+| Bumper | 249 km/h | 1.09 | 1.17 | 500 |
+
+The muscle car pulls hardest of all but has the least grip: it wins the
+straights and must brake early for the curves. The bumper car is an aid
+for the easy level, and can only be raced on it: it steers itself back
+from the verges, the islands' noses and the bridge's edges, whatever the
+steering does. On normal or hard the route map and the garage refuse it
+(D on the map for easy, or G for another car). The muscle and bumper cars
+are the player's alone: the opponents keep the first four models.
 
 | Tyres | Grip | Off the road | Price |
 |---|---|---|---|
@@ -221,6 +237,16 @@ melodies are written bar by bar (each checked to make 16 ticks); the bass
 lines, arpeggios and drums are built from each bar's chord and a pattern.
 The engine and the effects are on SIDs 1 and 4.
 
+The core puts SIDs 1 and 2 (`$D400`, `$D420`) on the right and 3 and 4
+(`$D440`, `$D460`) on the left, adding each side's two with saturation:
+at full volume on all four the peaks clip on a real MEGA65 (xemu mixes in
+floating point and doesn't). So the effects' SIDs play at volume 10 and
+the music's at 12 (`tune_volume`, before `sound_on`: it sets all four).
+While the game runs all four SIDs are 8580s (`$D63C`), whatever the
+machine is configured for: the music was voiced on the 8580 (tune45's
+model), and the 6581's filter is far more open; the setting is put back
+on quitting.
+
 ## Driving
 
 - The gearbox is automatic; pull is strongest in the low gears.
@@ -247,9 +273,16 @@ The engine and the effects are on SIDs 1 and 4.
   no steering.
 - Forks: keep left or right of the island (its nose has a sign: don't
   hit it). On the right carriageway the ramp must be hit square, within
-  about a car's width of its middle: off-centre the car clips its edge and
-  spins; miss it and you drive into the river. The bridge on the left is
-  safe but one lane wide, between railings.
+  about a car's width of its middle: off-centre the car clips its edge
+  (once: down to a third of its speed) and rolls on into the river; miss
+  it altogether and you drive into the river. Either way you are put back past it,
+  slowly. The bridge on the left is safe but one lane wide, between
+  railings. The other cars that fly the ramp move off its line once they
+  are over, when you are close behind, so as not to be landed on; cars
+  don't touch while either is in the air.
+- Stuck (the gas held for three seconds and still below about 10 km/h,
+  not bogged down by a jump start): the car is put back on the road a
+  little ahead, as from the river, and the HUD says "back on the road".
 
 ## How it works
 
@@ -391,8 +424,8 @@ Against flicker:
 | bank 1 `$12000`- | road profiles (18 variants x 8 mips); `$1C000`, `$1C800`: the two screens (BASIC's variables are gone after quitting) |
 | `$40000`-`$4EFFF` | buffer A (loading: the packed art) |
 | `$50000`-`$5EFFF` | buffer B |
-| `$8000000`- | panoramas (the mountains, the coast), sprites both ways round, the palettes (a look each): about 940 KB, in five files of up to 224 KB |
-| `$8100000`- | the circuits, `$A000` apart: each 9 arrays of 4096 bytes and a header |
+| `$8000000`- | panoramas (the mountains, the coast), sprites both ways round, the palettes (a look each): about 1050 KB, in five files of up to 224 KB |
+| `$8110000`- | the circuits, `$A000` apart: each 9 arrays of 4096 bytes and a header (they end at the map: `gen_assets.py` checks) |
 | `$8160000`- | the route map's picture (as a buffer: column-major cells) |
 | `$8200000`- | the music (`VELMUSIC`) |
 | `$8300000`- | the code overlays (`RACE.OV1`: the startup code loads it into bank 5 and copies it here) |
@@ -449,7 +482,12 @@ tools/screenshot.py  headless xemu screenshot (DISK=<d81> mounts a disk)
   `-DPROFILE_NOROWS` (projection only), `-DFREEZE` (nothing moves; the
   cockpit view of the grid), `-DSTART_AT=<segment>` (the player starts
   there: with `-DFREEZE`, a look at any part of the circuit),
-  `-DDEBUG_PLACE` (a log of the cars placed, `dbg_log`).
+  `-DDEBUG_PLACE` (a log of the cars placed, `dbg_log`),
+  `-DDRIVE_TEST=<model>` (that car, on easy, through the title and the map
+  into a race with only the gas held: no steering; `-DDRIVE_LEVEL=<n>`
+  another difficulty), and with it `-DDRIVE_X=<x>` (the computer drives,
+  but keeps to x through the forks) and `-DDRIVE_SLOW=<v>` (lifts off above
+  v world units a frame there: no braking).
 - The `#if` guards in `render.s45` avoid `&` and `%`: cp45 evaluates them
   wrongly (M65Compiler issue #375).
 - `-DCHASE`: the chase camera in races (for looking at jumps);

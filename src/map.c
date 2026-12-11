@@ -25,9 +25,15 @@
 static unsigned char m_sel;          /* the circuit under the cursor */
 static unsigned char m_place, m_opened;   /* the last race's place, and what it opened */
 static unsigned char m_said;         /* the message line is up to date */
+static unsigned char m_save;         /* frames to the save (0: none): the map on both screens first */
 
 static unsigned char won(unsigned char c) {
     return (save.cleared >> c) & 1;
+}
+
+/* the bumper car chosen, and not on easy: it can't race */
+static unsigned char no_bumper(void) {
+    return (save.livery >> 1) == M_BUMPER && save.level;
 }
 
 /* open: the first, one won, or one of the pair after a circuit won */
@@ -145,13 +151,9 @@ void map_enter(unsigned char place, unsigned char opened) {
         }
     map_show();
     hud_clear();
-    if (!saved) {
-        hud_text(0, s"saving...", 7);
-        hud_commit();
-        save_game();
-        hud_clear();
-    }
+    m_save = saved ? 0 : 3;          /* (map_hud: with the map showing) */
     hud_mode = 255;
+    music_for_state();               /* (from the title and the results too) */
 }
 
 void map_leave(void) {
@@ -171,15 +173,12 @@ static void move(signed char dir) {
 
 unsigned char map_keys(unsigned char press) {
     unsigned char was = m_sel;
-    if (press & C_RIGHT) move(1);
-    else if (press & C_LEFT) move(-1);
-    else if (press & (C_GAS | C_BRAKE)) {
-        /* the other of the pair (1-2, 3-4, 5-6) */
-        unsigned char o = m_sel & 1 ? m_sel + 1 : m_sel - 1;
-        if (m_sel && m_sel < NCIRC - 1 && is_open(o)) m_sel = o;
-    } else if (press & C_FIRE) {
-        if (!is_open(m_sel)) {
+    /* (fire first: the joystick's button and SPACE are gas, up, as well) */
+    if (press & C_FIRE) {
+        if (!is_open(m_sel) || no_bumper()) {
             sound_beep(0);
+            m_place = 0;             /* (the message line says why) */
+            m_said = 0;
             return 0;
         }
         if (m_sel != circ_now || save.circuit != m_sel) {
@@ -188,6 +187,12 @@ unsigned char map_keys(unsigned char press) {
         }
         track_select(m_sel);
         return M_RACE;
+    } else if (press & C_RIGHT) move(1);
+    else if (press & C_LEFT) move(-1);
+    else if (press & (C_GAS | C_BRAKE)) {
+        /* the other of the pair (1-2, 3-4, 5-6) */
+        unsigned char o = m_sel & 1 ? m_sel + 1 : m_sel - 1;
+        if (m_sel && m_sel < NCIRC - 1 && is_open(o)) m_sel = o;
     }
     if (m_sel != was) {
         m_place = 0;
@@ -198,6 +203,12 @@ unsigned char map_keys(unsigned char press) {
 
 /* the message line: the last race's result, else what fire does */
 void map_hud(void) {
+    /* the save (its message blinking) once the map is in both screens, not
+     * over the last of the race or the title */
+    if (m_save && --m_save == 0) {
+        save_game();
+        m_said = 0;
+    }
     if (hud_mode != S_MAP) {
         hud_mode = S_MAP;
         m_said = 0;
@@ -213,6 +224,8 @@ void map_hud(void) {
         hud_text(14, m_opened ? s"- new routes are open!" : m_place <= 3 ? s"- well driven" : s"- top 3 to win it", 7);
     } else if (!is_open(m_sel)) {
         hud_text(1, s"locked: win (top 3) a race before it", 2);
+    } else if (no_bumper()) {
+        hud_text(1, s"the bumper car is easy only: d or g", 2);
     } else if (won(m_sel)) {
         hud_text(1, s"fire: race it again", 7);
     } else {

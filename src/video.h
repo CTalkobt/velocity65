@@ -17,7 +17,8 @@ void video_blank(unsigned char col);       /* fill both buffers with a colour */
 /* the HUD row (screen codes) in colour c (0-15) */
 void hud_clear(void);
 void hud_commit(void);                     /* the row's text to both screens */
-void hud_text(unsigned char col, const char *s, unsigned char c);
+void hud_text(unsigned char col, const char *s, unsigned char c);   /* c | HUD_BLINK: blinking */
+#define HUD_BLINK 0x10                     /* (colour RAM: VIC-III attributes on) */
 void hud_num(unsigned char col, unsigned int v, unsigned char digits, unsigned char c);
 
 /* a row of the image (0 .. SCR_CH - 1) as text in colour c, or as the image */

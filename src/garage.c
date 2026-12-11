@@ -15,8 +15,9 @@
 #include "video.h"
 
 /* the prices and names of what is for sale */
-static const unsigned int __noescape model_cost[NMODEL]  = { 0, 2500, 4500, 8000 };
-static const char *const __noescape model_name[NMODEL]   = { s"gt     ", s"hatch  ", s"roadstr", s"wedge  " };
+static const unsigned int __noescape model_cost[NMODEL]  = { 0, 2500, 4500, 8000, 5500, 500 };
+static const char *const __noescape model_name[NMODEL]   = { s"gt     ", s"hatch  ", s"roadstr", s"wedge  ",
+                                                             s"muscle ", s"bumper " };
 static const unsigned int __noescape tyre_cost[NTYRE]    = { 0, 2000 };
 static const char *const __noescape tyre_name[NTYRE]     = { s"standard", s"fat     " };
 static const unsigned int __noescape wing_cost[NWING]   = { 0, 1000, 2500, 4000 };
@@ -24,7 +25,8 @@ static const char *const __noescape wing_name[NWING]    = { s"none    ", s"lip  
 static const unsigned int __noescape nitro_cost[NNITRO] = { 0, 1500, 3500, 6000 };
 static const char *const __noescape nitro_name[NNITRO]  = { s"none    ", s"1 shot  ", s"2 shots ", s"3 shots " };
 static const char *const __noescape colour_name[NMODEL * 2] = {
-    s"red     ", s"blue    ", s"yellow  ", s"green   ", s"white   ", s"orange  ", s"purple  ", s"black   " };
+    s"red     ", s"blue    ", s"yellow  ", s"green   ", s"white   ", s"orange  ", s"purple  ", s"black   ",
+    s"copper  ", s"silver  ", s"pink    ", s"cyan    " };
 
 /* number v into buf (screen codes), digits wide, right-aligned */
 static void put_num(char *buf, unsigned long v, unsigned char digits) {
@@ -49,6 +51,7 @@ static void put_str(char *buf, const char *t) {
 #define G_ROWS   7
 #define G_TOP    16                  /* the menu's first text row */
 static unsigned char g_model, g_colour, g_tyre, g_wing, g_nitro, g_row;
+static unsigned char g_save;         /* frames to the save (0: none): the showroom on both screens first */
 
 /* the other colour (also the C key) */
 void garage_colour(void) {
@@ -72,6 +75,10 @@ static unsigned int g_cost(unsigned char r) {
 }
 static unsigned char g_all_owned(void) {
     return g_owned(0) && g_owned(1) && g_owned(2) && g_owned(3);
+}
+/* the bumper car chosen, and not on easy: it can't race */
+static unsigned char g_no_bumper(void) {
+    return g_model == M_BUMPER && save.level;
 }
 
 /* the showroom, in bands (C64 colours 0-15: the art has the rest): a dark
@@ -150,7 +157,7 @@ void garage_show(void) {
                 c = save.credits >= g_cost(r) ? 7 : 2;
             }
         }
-        if (r == GR_RACE) c = g_all_owned() ? 5 : 11;
+        if (r == GR_RACE) c = g_all_owned() && !g_no_bumper() ? 5 : 11;
         video_text((unsigned char)(G_TOP + r), line, g_row == r ? 1 : c);
     }
     blank(line);
@@ -171,10 +178,7 @@ void garage_enter(void) {
     g_row = GR_RACE;
     garage_show();
     hud_clear();
-    hud_text(0, s"saving...", 7);
-    hud_commit();
-    if (!saved) save_game();
-    hud_clear();
+    g_save = saved ? 0 : 3;          /* (garage_hud: with the showroom showing) */
     music_for_state();
 }
 
@@ -199,6 +203,8 @@ void garage_leave(void) {
  * leave for the route map, else 0 */
 unsigned char garage_keys(unsigned char press) {
     unsigned char changed = 1;
+    /* (the joystick's button and SPACE are gas, up, as well: fire it is) */
+    if (press & C_FIRE) press &= (unsigned char)~C_GAS;
     if (press & (C_LEFT | C_RIGHT)) {
         if (g_row < G_COLOUR) {
             unsigned char *sel = g_sel(g_row), n = g_count(g_row);
@@ -227,6 +233,7 @@ unsigned char garage_keys(unsigned char press) {
             } else g_row = GR_RACE;
         } else if (g_row == G_COLOUR) g_colour ^= 1;
         else if (g_row == GR_EXIT) return G_EXIT;
+        else if (g_no_bumper()) sound_beep(0);
         else if (g_all_owned()) return G_RACE;
         else sound_beep(0);          /* (something chosen isn't owned) */
     } else changed = 0;
@@ -241,11 +248,18 @@ static unsigned long g_msg_cr;
 void garage_hud(void) {
     unsigned char c = 7;
     const char *t;
+    if (g_save && --g_save == 0) {
+        save_game();                 /* (its message blinking) */
+        g_msg_t = 0;
+    }
     if (hud_mode != S_GARAGE) {
         hud_mode = S_GARAGE;
         g_msg_t = 0;
     }
-    if (g_row < G_COLOUR) {
+    if (g_row == 0 && g_model == M_BUMPER && g_owned(0)) {
+        t = s"steers you off the verges - easy only";
+        c = g_no_bumper() ? 2 : 7;
+    } else if (g_row < G_COLOUR) {
         if (g_owned(g_row)) t = s"fire: owned - on to the race";
         else if (save.credits >= g_cost(g_row)) t = s"fire: buy it for";
         else {
@@ -254,7 +268,10 @@ void garage_hud(void) {
         }
     } else if (g_row == G_COLOUR) t = s"fire or left/right: the other colour";
     else if (g_row == GR_EXIT) t = s"fire: back to the map, nothing bought";
-    else if (g_all_owned()) t = s"fire: race!  3 laps, 8 cars";
+    else if (g_no_bumper()) {
+        t = s"bumper car: easy only (d on the map)";
+        c = 2;
+    } else if (g_all_owned()) t = s"fire: race!  3 laps, 8 cars";
     else {
         t = s"buy what is shown, or choose one owned";
         c = 2;

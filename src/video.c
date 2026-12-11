@@ -58,9 +58,12 @@ void video_flip(unsigned char vsync, unsigned char same_from) {
     video_show(shown ^ 1);
 }
 
+static void hud_colour(unsigned char col, unsigned char n, unsigned char c);
+
 void hud_clear(void) {
     unsigned char i;
     for (i = 0; i < SCR_CW; i++) hud_row[i] = 0x20;
+    hud_colour(0, SCR_CW, 1);                 /* (no blinking left behind) */
     hud_commit();
 }
 

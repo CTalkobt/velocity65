@@ -66,7 +66,14 @@ void load_game(void) {
 }
 
 void save_game(void) {
-    unsigned char n = kname("@0:velsave");
+    unsigned char n;
+    /* quiet (the SIDs would hold their notes), and a message that blinks
+     * by itself (the VIC-III blink attribute) while the KERNAL saves */
+    sound_quiet();
+    hud_clear();
+    hud_text(1, s"saving score - please wait", 7 | HUD_BLINK);
+    hud_commit();
+    n = kname("@0:velsave");
     unsigned int end = SAVE_AT + sizeof(struct save_rec);
     kjsr(K_SETBNK, 0, 0, 0);
     kjsr(K_SETNAM, n, (unsigned char)(unsigned int)name_buf, (unsigned char)((unsigned int)name_buf >> 8));
@@ -75,6 +82,7 @@ void save_game(void) {
     kjsr(K_SAVE, 0xFB, (unsigned char)end, (unsigned char)(end >> 8));
     kc_ptr = 0;
     saved = 1;
+    hud_clear();
 }
 
 /* text on the (BASIC) screen, before the game's own */
