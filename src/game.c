@@ -35,7 +35,8 @@
 #define MAX_DT     4                 /* longest step simulated at once */
 
 /* speeds: world units per frame, 8.8 (VMAX: game.h) */
-#define V_OFFROAD  (84U << 8)
+#define V_OFFROAD  (128U << 8)      /* on the grass: no faster than this (~165 km/h), */
+#define OFF_DRAG   96                /*   slowing to it by this a frame (a crash: v / 5) */
 #define BRAKE      300
 #define DRAG       40
 #define STEER      26                /* world units per frame at speed */
@@ -413,7 +414,7 @@ static void player_tick(unsigned char c) {
         v = v > DRAG ? v - DRAG : 0;
     }
     if (off && v > V_OFFROAD + ((unsigned int)tyre_off[player_tyre] << 8)) {
-        v -= 160;
+        v -= OFF_DRAG;
         if ((FRAMECOUNT & 3) == 0) sound_bump();
         shake = 2;
     }
@@ -947,6 +948,10 @@ int main(void) {
     cockpit = 1;
 #endif
     PROF(prof_start());
+    /* what is held as the game starts (the RETURN that ran it, a joystick's
+     * fire) is no press: the title waits for it to be let go, and stays in
+     * the attract mode */
+    ctl_last = controls();
     for (;;) {
         unsigned char dt, t;
         dt = timing();

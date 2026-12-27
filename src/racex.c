@@ -281,15 +281,17 @@ unsigned char autopilot(void) {
 }
 
 /* ------------------------------------------------------------------------ */
-/* messages in the HUD row, for a while */
+/* messages in the HUD row, for a while: counted down in the game's ticks
+ * (race_tick), not by FRAMECOUNT, which not every machine advances (one
+ * that stays put kept the message up for good, the race HUD hidden) */
 
 static const char *msg;
-static unsigned char msg_c, msg_end, msg_new;
+static unsigned char msg_c, msg_left, msg_new;
 
 void hud_msg(const char *t, unsigned char c, unsigned char frames) {
     msg = t;
     msg_c = c;
-    msg_end = (unsigned char)(FRAMECOUNT + frames);
+    msg_left = frames;
     msg_new = 1;
 }
 
@@ -375,6 +377,7 @@ void race_tick(unsigned char c) {
      * they are racing */
     rd_wet = weather == W_RAIN ? (state == S_RACE || state == S_FINISH ? 3 : 1) : 0;
     nitro_req = 0;
+    if (msg_left) msg_left--;
     if (nitro_t) nitro_t--;
     if (boost_t) boost_t--;
     if (bog_t) bog_t--;
@@ -638,7 +641,7 @@ void race_hud(void) {
         return;
     }
     if (msg) {
-        if ((signed char)(msg_end - FRAMECOUNT) <= 0) {
+        if (!msg_left) {
             msg = 0;
             hud_mode = 255;
         } else {

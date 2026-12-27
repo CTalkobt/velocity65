@@ -2984,13 +2984,24 @@ proc place
     adc T2+1
     sta _sp_y+1
 @size:
-    ; sp_w = ww * PS >> 16 (2 .. 1599, else not drawn)
+    ; sp_w = ww * PS >> 16 (2 .. 1599, else not drawn). (spr_ww is a word
+    ; per sprite, NSPR > 128 of them: PID * 2 carries into a second page -
+    ; read from the first page alone, sprites 128 on (the fat tyres' axles,
+    ; the spray, the reflection) took 0 on's widths, and the tyres, whose
+    ; tread frames are 127 and 128, flickered up to twice as wide)
     lda PID
     asl
     tax
+    bcs @wwhi
     lda _spr_ww,x
     sta MULA
     lda _spr_ww+1,x
+    bra @wwlo
+@wwhi:
+    lda _spr_ww+256,x
+    sta MULA
+    lda _spr_ww+257,x
+@wwlo:
     sta MULA+1
     lda #0
     sta MULA+2

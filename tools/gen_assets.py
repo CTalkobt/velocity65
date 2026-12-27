@@ -1998,46 +1998,50 @@ def build_track(ids, sections, seed):
     def scenery(theme, n, side, curve, var):
         """What stands at segment n of a section, on one side (0 left, 1
         right); may change the road variant. Returns (sprite + 1, variant)."""
+        # (one segment is about 1.3 m: road signs, trees and street lamps
+        # are spaced about as far apart as they would be on a real road)
         r = rnd(256)
-        if abs(curve) >= 9 and n % 6 == 0:
+        if abs(curve) >= 9 and n % 16 == 0:
             if curve > 0 and side == 0:
                 return S("SIGNR"), var
             if curve < 0 and side == 1:
                 return S("SIGNL"), var
         if theme == "city":
             # a town: pavements, shops, terraces, flats, a church and a
-            # filling station; street lamps
+            # filling station, with yards and side streets between them;
+            # street lamps
             var = V_TOWN + (var & 1)
-            if (n + 4 * side) % 8 == 0:
-                if n == 48 and side == 0:
+            if (n + 7 * side) % 14 == 0:
+                k = (n + 7 * side) // 14
+                if k == 3 and side == 0:
                     return S("CHURCH"), var
-                if n == 80 and side == 1:
+                if k == 6 and side == 1:
                     return S("PETROL"), var
                 return S(("SHOP1", "SHOP2", "SHOP3", "TERRACE", "TERRACE", "FLATS")[r % 6]), var
-            if (n + 5 * side) % 12 == 2:
+            if (n + 13 * side) % 28 == 7:
                 return S("LAMPR") if side else S("LAMPL"), var
-            if r < 20:
+            if r < 5:
                 return S("SHRUB"), var
             return 0, var
         if theme == "forest":
-            if n % 5 == 0:
+            if n % 9 == 0:
                 return S("PINE") if r & 1 else S("PINE2"), var
-            if n % 5 == 2 and r < 90:
+            if n % 9 == 5 and r < 80:
                 return S("BIRCH"), var
-            if r < 14:
+            if r < 5:
                 return S("SHRUB"), var
-            if r < 24:
+            if r < 9:
                 return S("STONES"), var
-            if r < 28:
+            if r < 11:
                 return S("DEAD"), var
         elif theme == "coast":
-            if n % 5 == 0:
+            if n % 13 == 0:
                 return S("PALM"), var
-            if r < 16:
+            if r < 5:
                 return S("BOULDER"), var
-            if r < 32:
+            if r < 10:
                 return S("STONES"), var
-            if r < 48:
+            if r < 16:
                 return S("GORSE"), var
         elif theme == "field":
             # meadows: hedges, rows of trees, a cottage with its driveway
@@ -2050,40 +2054,40 @@ def build_track(ids, sections, seed):
                 return S("COTTAGE") if (n // 72) & 2 else S("BUNGALOW"), var
             if side == cs and c == 40 and r < 160:
                 return S("SHED"), var
-            if side != cs and c < 50 and not n & 1:
+            if side != cs and c < 36 and not n & 1:
                 return S("HEDGE"), var
-            if n % 9 == 4:
+            if n % 20 == 4:
                 return S(("OAK", "APPLE", "POPLAR", "BIRCH")[r % 4]), var
             if n % 80 == 60 and side:
                 return S("FINGER"), var
-            if r < 22:
+            if r < 7:
                 return S("SHEEP"), var
-            if r < 34:
+            if r < 11:
                 return S("GORSE"), var
-            if r < 42:
+            if r < 14:
                 return S("STONES"), var
         elif theme == "rocks":
-            if n % 4 == 0 and r < 140:
+            if n % 9 == 0 and r < 140:
                 return S("BOULDER") if r & 1 else S("ROCK"), var
-            if r < 30:
+            if r < 8:
                 return S("STONES"), var
-            if r < 44:
+            if r < 12:
                 return S("PINE2"), var
-            if r < 52:
+            if r < 14:
                 return S("DEAD"), var
-            if r < 64:
+            if r < 18:
                 return S("GORSE"), var
         elif theme in ("jump", "fork"):
-            if n % 9 == 0:
+            if n % 18 == 0:
                 return S(("OAK", "BIRCH", "APPLE")[r % 3]), var
-            if r < 26:
+            if r < 6:
                 return S("SHRUB"), var
-            if r < 40:
+            if r < 10:
                 return S("STONES"), var
         elif theme == "start":
             if n % 8 == 4:
                 return S("BARRIER"), var
-            if n % 16 == 8:
+            if n % 32 == 16:
                 return S("BILL1") + r % 3, var
         return 0, var
 
@@ -2104,18 +2108,18 @@ def build_track(ids, sections, seed):
                 return S(sp), var
             if 23 < p < 40 and not p & 1:
                 return S("PICKET"), var
-            if field and (p & 7) == 3 and r < 170:
+            if field and (p & 15) == 3 and r < 170:
                 return S("HAY"), var
             if field and p == 52:
                 return S("TRACTOR"), var
             return 0, var
         if not p & 1:
             return (0 if field else S("WALL") if (n // 64) & 2 else S("FENCEW")), var
-        if p % 16 == 5:
+        if p % 32 == 5:
             return S("POLE"), var
         if p == 33:
             return S("WINDPUMP"), var
-        if not field and r < 50:
+        if not field and r < 18:
             return S("COW") if (n // 64) & 1 else S("SHEEP"), var
         return 0, var
 
@@ -2571,6 +2575,9 @@ def main():
     sheet.save(os.path.join(out, "preview.png"))
 
     # --- gen_config.h ---
+    # (a sprite is a byte (sp_id, the tables spr_tw / spr_th by X), and its
+    # spr_ww word, past 127, in render.s45's place a second page)
+    assert len(defs) <= 256, "%d sprites: sprite ids are one byte" % len(defs)
     defs_h = [
         ("SCR_W", W), ("SCR_H", H), ("SCR_CW", CW), ("SCR_CH", CH), ("COLSTRIDE", COLSTRIDE),
         ("HZ", HZ), ("FOCAL", FOCAL), ("SEG", SEG), ("RW", RW),
